@@ -192,6 +192,60 @@ static size_t header_gap(Image im,size_t need){
  return start;
 }
 
+/* 20B82 +[TPSContentURLController modelQueryItem] retains the selected
+ * string in x8. Change that selection, leaving ownership and URL building alone. */
+static void tips_catalog(Image im){
+ static const unsigned char uuid[16]={0xab,0x66,0x89,0xeb,0x0a,0x9e,0x3e,0x47,0xab,0x57,0x14,0xae,0x88,0x3f,0xf6,0x83};
+ const uint64_t site=0x19b3abdac,donor=0x1d6d4d1c8; /* @"A1905" in this cache set */
+ if(memcmp(b+88,uuid,sizeof(uuid))||im.va!=0x19b3a8000)die("unsupported TipsCore cache (expected 20B82 arm64 .07)");
+ static const uint32_t expected[]={0xf100001f,0x9a800268,0x940be58b,0xaa0003f4};
+ size_t at=offset(site,sizeof(expected));
+ for(size_t i=0;i<N(expected);i++)if(u32(at+4*i)!=expected[i])die("TipsCore model query site differs");
+ uint32_t pages=(uint32_t)((donor>>12)-(site>>12));
+ edit(at,0x90000008u|((pages&3)<<29)|((pages>>2)<<5)); /* adrp x8 */
+ edit(at+4,0x91000108u|((uint32_t)(donor&4095)<<10)); /* add x8, x8 */
+ printf("TipsCore: use A1905 for the Tips catalogue on all SE variants\n");
+}
+
+/* AVVoiceController uses these loads for its legacy setter, initial setup,
+ * activation/reconfiguration and matching predicate. Change the voice client,
+ * not AVAudioSession's mode constant (also used by unrelated clients). */
+static void speech_route(Image im){
+ static const unsigned char uuid[]={0x41,0xd5,0x07,0x8a,0x38,0x1c,0x32,0x34,0xbf,0x92,0x15,0xf2,0xa3,0x97,0xf0,0xc8};
+ static const uint64_t sites[]={0x19bf8f6a4,0x19bfb1920,0x19bfb30bc,0x19bfb8548};
+ static const uint32_t next[]={0xf9400103,0xf9400103,0xf9400108,0xf9400102};
+ if(memcmp(b+88,uuid,sizeof(uuid))||im.va!=0x19bee7000)die("unsupported AVFAudio cache");
+ /* The existing playback path loads ModeDefault from the same GOT page. */
+ size_t ref=offset(0x19bfb2e80,4);
+ if(u32(ref-4)!=0xb01f9088||u32(ref)!=0xf9424908)die("AVVC default mode anchor differs");
+ for(size_t i=0;i<N(sites);i++){
+  size_t at=offset(sites[i],8);uint32_t adrp=u32(at-4);
+  if((adrp&0x9f00001f)!=0x90000008||page(adrp,sites[i]-4)!=0x1db1c3000||
+     u32(at)!=0xf9425d08||u32(at+4)!=next[i])die("AVVC speech mode site differs");
+  edit(at,u32(ref));
+ }
+ printf("AVVoiceController: use default mode for speech recording\n");
+}
+
+/* In 20B82 ADAMSRSensorWriter dereferences an absent sensor identifier.
+ * Take the normal self-return epilogue with the newly allocated writer ivar
+ * still nil; retain the native initialization path for non-null identifiers. */
+static void speech_sensor(Image im){
+ static const unsigned char uuid[]={0x7f,0xb6,0x4e,0x55,0x08,0x0f,0x38,0x07,0xb8,0xbd,0x1a,0x3d,0x12,0x10,0xcd,0x7f};
+ const uint64_t site=0x1ec8700a8,done=0x1ec870198;
+ if(memcmp(b+88,uuid,sizeof(uuid))||im.va!=0x1ec83d000)die("unsupported AudioIssueDetector cache");
+ size_t at=offset(site,8),ep=offset(done,32);
+ if(u32(at-4)!=0xf8755908||u32(at)!=0xf9400108||u32(at+4)!=0x94030ac8||
+    u32(ep)!=0xf85d83a8||u32(ep+24)!=0xaa1303e0)die("ADAM sensor initializer differs");
+ size_t gap=header_gap(im,16);uint64_t pc=va(gap);
+ edit(gap,0xb5000048); /* cbnz x8, displaced load */
+ edit(gap+4,branch(pc+4,done,-1));
+ edit(gap+8,u32(at));
+ edit(gap+12,branch(pc+12,site+4,-1));
+ edit(at,branch(site,pc,-1));
+ printf("ADAM: skip unavailable sensor identifier\n");
+}
+
 static void camera(Image im){
  size_t ctx=match(im,camera_loop_sig,N(camera_loop_sig),"AVFCapture product capability loop");
  size_t rel=match(im,camera_release_sig,N(camera_release_sig),"AVFCapture release-string field");
@@ -554,8 +608,12 @@ int main(int argc,char **argv){
  if(memcmp(b,"dyld_v1   arm64\0",16))die("expected plain ARM64 dyld shared cache/subcache");uint32_t mo=u32(16),count=u32(20);if(!count||count>N(maps)||!fits(mo,(uint64_t)count*32))die("invalid mapping table");nm=count;
  for(size_t i=0;i<nm;i++){size_t p=mo+i*32;maps[i]=(Mapping){u64(p),u64(p+8),u64(p+16),u32(p+28)};if(!fits(maps[i].off,maps[i].size)||maps[i].va>UINT64_MAX-maps[i].size)die("invalid mapping extent");for(size_t j=0;j<i;j++)if(maps[i].size&&maps[j].size&&maps[i].off<maps[j].off+maps[j].size&&maps[j].off<maps[i].off+maps[i].size)die("overlapping mappings");}
  signature(0);Image im;unsigned targets=0;
+ if(find_image("/System/Library/PrivateFrameworks/TipsCore.framework/TipsCore",&im)){tips_catalog(im);targets++;}
  if(find_image("/System/Library/PrivateFrameworks/NanoRegistry.framework/NanoRegistry",&im)){nano(im);targets++;}
- if(find_image("/System/Library/PrivateFrameworks/PhotosFormats.framework/PhotosFormats",&im)){photo_proxy(im,input);photo_layers(im);targets++;}
+ if(find_image("/System/Library/PrivateFrameworks/PhotosFormats.framework/PhotosFormats",&im)){photo_proxy(im,input);photo_layers(im);targets++;
+  if(!find_image("/System/Library/Frameworks/AVFAudio.framework/AVFAudio",&im))die("missing AVFAudio in .09");
+  speech_route(im);targets++;}
+ if(find_image("/usr/lib/libAudioIssueDetector.dylib",&im)){speech_sensor(im);targets++;}
  if(find_image("/System/Library/PrivateFrameworks/AVFCapture.framework/AVFCapture",&im)){camera(im);targets++;}
  if(find_image("/System/Library/PrivateFrameworks/Sleep.framework/Sleep",&im)){sleep_patch(im);targets++;}
  if(find_image("/usr/lib/libTelephonyUtilDynamic.dylib",&im)){radio(im);targets++;}

@@ -89,7 +89,7 @@ Input the option for the specific 16.x version you've downloaded.
 - Flashlight
 - Bluetooth
 - Device audio (speaker)
-- Wi-Fi
+- Wi-Fi (TSMC units work fine, Samsung units have issues with Wi-Fi, see issue #13)
 - Apple services
 - SEP
 - Touch ID

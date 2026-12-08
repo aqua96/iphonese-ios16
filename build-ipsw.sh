@@ -198,6 +198,17 @@ hdiutil detach rootfs16base
 rm -rf tmp2/078-65562-105.dmg
 sudo find rootfs15 -iregex '.*n69.*' -type f -exec /bin/sh -c 'dirname="$(echo "{}" | sed -E '\''s|^rootfs15(/.+)/.+$|\1|'\'')"; filename="$(echo "{}" | sed -E '\''s|rootfs15/.+/(.+)$|\1|'\'')"; mkdir -p "rootfs16/${dirname}"; cp -anv "{}" "rootfs16/${dirname}/${filename}";' \;
 sudo cp -av rootfs15/usr/share/firmware/wifi/* rootfs16/System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/Firmware
+
+# Audio: iOS 16's VirtualAudio dropped the SE's built-in routing database
+# (the product-ID switch sends the SE to "Unknown product ID"), so every
+# route is built with DSP chain 'none': no AGC on the mics, no speaker
+# protection/limiter, and a generic -58..+12 dB volume curve. That is the
+# low mic gain + overdriven speaker in issue #6. Use the SE's own 15.8.8
+# plugin, which still has the SE routing database; all of its imports
+# resolve against the iOS 16 shared cache.
+sudo rm -rf rootfs16/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin
+sudo cp -a rootfs15/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin rootfs16/Library/Audio/Plug-Ins/HAL/
+
 hdiutil detach rootfs15
 rm -rf tmp1/098-68807-067.dmg
 
@@ -343,6 +354,7 @@ fi
 sudo find rootfs16/System/Library/PrivateFrameworks/H6ISPServices.framework -type f >> work/trust_candidates.list
 sudo find rootfs16/System/Library/Extensions/AGXMetalA9.bundle -type f >> work/trust_candidates.list
 sudo find rootfs16 -iregex '.*n69.*' -type f >> work/trust_candidates.list
+sudo find rootfs16/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin -type f >> work/trust_candidates.list
 echo rootfs16/System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN >> work/trust_candidates.list
 echo rootfs16/usr/libexec/backboardd >> work/trust_candidates.list
 

@@ -96,7 +96,6 @@ Input the option for the specific 16.x version you've downloaded.
 
 # What does not work
 
-- Microphone
 - Other things I have not tested. They may have issues.
 
 This is an incomplete project, and still has issues. Do not try this on a main device. Proof Of Concept.

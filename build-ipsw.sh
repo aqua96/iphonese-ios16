@@ -198,7 +198,6 @@ hdiutil detach rootfs16base
 rm -rf tmp2/078-65562-105.dmg
 sudo find rootfs15 -iregex '.*n69.*' -type f -exec /bin/sh -c 'dirname="$(echo "{}" | sed -E '\''s|^rootfs15(/.+)/.+$|\1|'\'')"; filename="$(echo "{}" | sed -E '\''s|rootfs15/.+/(.+)$|\1|'\'')"; mkdir -p "rootfs16/${dirname}"; cp -anv "{}" "rootfs16/${dirname}/${filename}";' \;
 sudo cp -av rootfs15/usr/share/firmware/wifi/* rootfs16/System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/Firmware
-
 # Audio: iOS 16's VirtualAudio dropped the SE's built-in routing database
 # (the product-ID switch sends the SE to "Unknown product ID"), so every
 # route is built with DSP chain 'none': no AGC on the mics, no speaker
@@ -208,7 +207,6 @@ sudo cp -av rootfs15/usr/share/firmware/wifi/* rootfs16/System/Library/DriverExt
 # resolve against the iOS 16 shared cache.
 sudo rm -rf rootfs16/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin
 sudo cp -a rootfs15/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin rootfs16/Library/Audio/Plug-Ins/HAL/
-
 hdiutil detach rootfs15
 rm -rf tmp1/098-68807-067.dmg
 
@@ -308,8 +306,11 @@ if [[ "$VERS" == 16.2 ]]; then
     DSC_SUBCACHES=(05 07 09 11 13 31)
 elif [[ "$VERS" == 16.3 ]]; then
     DSC_SUBCACHES=(07 09 11 13 33)
-elif [[ "$VERS" == 16.4 || "$VERS" == 16.5 || "$VERS" == 16.6 ]]; then
+elif [[ "$VERS" == 16.4 || "$VERS" == 16.5 ]]; then
     DSC_SUBCACHES=(05 09 11 13 31)
+elif [[ "$VERS" == 16.6 ]]; then
+    # .15 holds libAudioDSP (SE voice-processor tunings)
+    DSC_SUBCACHES=(05 09 11 13 15 31)
 fi
 DSC_CDHASH_ARGS=()
 for DSC_SUBCACHE in "${DSC_SUBCACHES[@]}"; do

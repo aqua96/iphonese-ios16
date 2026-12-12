@@ -301,14 +301,14 @@ rm -rf tmp3/$CRYPTEX_APP_NAME_IPAD
 # ad-hoc CDHash of every CodeDirectory in the subcache so we can feed them
 # straight into the trust cache below.
 # Target images move between subcaches across cache layouts.
+# 16.1/16.2: libAudioDSP is in .13
 DSC_SUBCACHES=(05 07 09 11 13 29)
 if [[ "$VERS" == 16.2 ]]; then
     DSC_SUBCACHES=(05 07 09 11 13 31)
 elif [[ "$VERS" == 16.3 ]]; then
-    DSC_SUBCACHES=(07 09 11 13 33)
-elif [[ "$VERS" == 16.4 || "$VERS" == 16.5 ]]; then
-    DSC_SUBCACHES=(05 09 11 13 31)
-elif [[ "$VERS" == 16.6 ]]; then
+    # .15 holds libAudioDSP (SE voice-processor tunings)
+    DSC_SUBCACHES=(07 09 11 13 15 33)
+elif [[ "$VERS" == 16.4 || "$VERS" == 16.5 || "$VERS" == 16.6 ]]; then
     # .15 holds libAudioDSP (SE voice-processor tunings)
     DSC_SUBCACHES=(05 09 11 13 15 31)
 fi

@@ -720,6 +720,27 @@ static uint64_t companion_model(const char *input){
  uint64_t model=pg+(current?0xd60:newer?0xd60:newest?0xd80:latest?0x478:modern?0x6e8:0x38);
  b=saved;length=saved_length;nm=saved_nm;memcpy(maps,saved_maps,sizeof maps);free(cb);return model;
 }
+/* Voice processing: iOS 16 dropped the SE (libAudioDSP product 109) from the
+ * voice processor's hardware list, so calls fall back to the generic
+ * gen-evil-vile-foul VPV3 tuning and ignore /Library/Audio/Tunings/N69.
+ * Give 109 an iPhone hardware slot (1, same speaker/receiver modes as the
+ * SE's iOS 15 slot), resolve that slot back to 109 ("n69"), give "n69" the
+ * VPV4 version the SE used on iOS 15 (taking the j127 entry, never used on
+ * an SE) and restore 109 in the tuning file-prefix table. 16.6 only. */
+static int vp_device(Image im){
+ if(!cache_16_6(15)){printf("libAudioDSP: SE voice tuning patch not reviewed for this cache; skipped\n");return 0;}
+ if(im.va!=0x1afb54000)die("unsupported libAudioDSP cache");
+ static const struct {uint64_t at;uint32_t old,word;} w[]={
+  {0x1b000312c,0x000000f0,0x00000028}, /* product 109 -> hardware 1 (jump-table slot) */
+  {0x1afe8a3b0,0x528001c0,0x52800da0}, /* hardware 1 -> product 109: mov w0,#14 -> #109 */
+  {0x1afe8b5a0,0x52800800,0x52800da0}, /* VP version entry: product 64 (j127) -> 109, vp version 4 */
+  {0x1b029f878,0x00000000,0x0000006d}, /* tuning prefix table: 109 -> 109 ("n69") */
+ };
+ for(size_t i=0;i<N(w);i++)if(u32(offset(w[i].at,4))!=w[i].old)die("libAudioDSP voice-processor site differs");
+ for(size_t i=0;i<N(w);i++)edit(offset(w[i].at,4),w[i].word);
+ printf("libAudioDSP: SE voice processing uses N69 VPV4 tunings\n");
+ return 1;
+}
 static void rfs_location(Image im,const char *input){
  const Word sig[]={
  {0xa9be4ff4,~0u},{0xa9017bfd,~0u},{0x910043fd,~0u},{0xaa0003f3,~0u},{0x94000000,0xfc000000},
@@ -805,6 +826,7 @@ int main(int argc,char **argv){
  if(find_image("/System/Library/PrivateFrameworks/Sleep.framework/Sleep",&im)){sleep_patch(im);targets++;}
  if(find_image("/usr/lib/libTelephonyUtilDynamic.dylib",&im)){radio(im);targets++;}
  if(find_image("/usr/lib/libBasebandCapabilities.dylib",&im)){rfs_location(im,input);targets++;}
+ if(find_image("/System/Library/Frameworks/AudioToolbox.framework/libAudioDSP.dylib",&im)&&vp_device(im))targets++;
  if(!targets||!ne)die("no supported target images in this cache/subcache; no output");
  for(size_t i=0;i<ne;i++){for(size_t j=0;j<nd;j++)if(edits[i].at>dirs[j].limit||4>dirs[j].limit-edits[i].at)die("patch outside signed code range");put32(edits[i].at,edits[i].word);}
  signature(1);if(hashout)emit_cdhashes(hashout);save(output);free(b);printf("Wrote %s (%zu bytes, %u target(s), %zu instruction writes); SHA256 code-page hashes refreshed. Hardware testing pending.\n",output,length,targets,ne);return 0;
